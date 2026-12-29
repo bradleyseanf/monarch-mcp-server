@@ -178,6 +178,30 @@ Once authenticated, use these tools directly in Claude Desktop or Claude Code:
 - `get_budgets` - Budget information and spending
 - `get_cashflow` - Income/expense analysis
 
+## Optional authenticated HTTP
+
+The installed `monarch-mcp-server` command defaults to stdio. To use HTTP,
+configure your process manager using `.env.example` as a **reference**, not
+a credentials file. Choose `streamable-http` or `sse`, set exact allowed Host
+headers including ports, and specify exact browser origins if needed. Bind to
+loopback and use TLS at an authenticated gateway for remote clients. Do not
+expose the raw FastMCP instance with a different HTTP launcher: the credential
+gate is installed by the console entry point.
+
+Set `MCP_AUTH_TOKEN_FILE` to an owner-only regular file outside the repository
+(mode 0600 or 0400). Generate a dedicated random bearer value with at least
+32 bytes of entropy, encoded as URL-safe base64. Never reuse Monarch credentials.
+Clients must send the Authorization bearer header on every request, including
+SSE posts. IP allowlists and forwarded headers do not grant access. The bearer
+grants access to the **full** tool set for one shared session, including writes
+and authentication tools. Use only with trusted clients, not as a multi-user
+authorization system. Use stdio if the client cannot supply a bearer header.
+
+Keep runtime environment files, session stores, logs, private network settings,
+deployment manifests and backups outside source control. Ignore rules are a
+backstop, not a substitute for reviewing staged files. This repository includes
+neither a deployment overlay nor any credentials.
+
 ## ✨ Features
 
 ### 📊 Account Management
@@ -229,6 +253,23 @@ Once authenticated, use these tools directly in Claude Desktop or Claude Code:
 - **Get Transaction Splits**: View how a transaction has been split into parts
 - **Split Transaction**: Divide a single transaction into multiple parts with different categories or merchants
 
+### Savings Goals and account attribution
+
+- `get_accounts` includes the optional institution connection owner's display name
+  as `ownedByUser`. This is not proof of account ownership or authorization.
+- Read goals, templates, allocations, planned amounts and event history.
+  Planned contributions default to one month; they are not transfers.
+- `withdraw_from_savings_goal` releases an existing allocation as a dated event.
+  It neither moves bank funds nor changes the planned contribution.
+  `include_in_budget` controls actuals. Check activity before retrying.
+- Legacy GoalV2 allocations are not interchangeable with current Savings Goals.
+  Archiving withdraws allocations and removes future budgets. It requires
+  `confirm_withdraw_allocations=true`; unarchiving does not restore allocations.
+- Link and unlink transactions or split children with a read-back check.
+  In `update_transaction`, omit `goal_id` to leave the association alone or
+  pass an empty string to unlink. Other field edits run first; the calls
+  are not atomic. Check both results before retrying.
+
 ### 💵 Budget Management
 - **Get Budgets**: Access budget information including spent amounts and remaining balances by category
 - **Set Budget Amount**: Create or modify budget amounts for any category or category group
@@ -261,6 +302,23 @@ Once authenticated, use these tools directly in Claude Desktop or Claude Code:
 | `get_transactions` | Get transactions with filtering and reconciliation fields | `limit`, `offset`, `start_date`, `end_date`, `account_id`, `account_ids`, `category_ids`, `category_group_ids`, `tag_ids`, `search`, `wide_search`, `search_scan_limit`, `has_notes`, `is_split`, `is_recurring` |
 | `get_budgets` | Get budget information | `start_date`, `end_date` |
 | `set_budget_amount` | Set budget for a category | `amount`, `category_id`, `category_group_id`, `start_date`, `apply_to_future` |
+| `get_flexible_budget` | Read the top-level Flexible allowance and budget gaps | `month` |
+| `set_flexible_budget` | Set the top-level Flexible allowance | `month`, `amount`, `expected_amount`, `apply_to_future` |
+| `get_savings_goals` | List savings goals, including archived | None |
+| `get_savings_goal` | Read goal details | `goal_id` |
+| `get_goal_options` | List goal templates | None |
+| `get_goal_accounts_allocation_summary` | Read goal account allocations | None |
+| `get_savings_goal_budget_amounts` | Read planned/actual goal amounts | `goal_id`, `start_month`, `end_month` |
+| `get_savings_goal_events` | Read paginated goal history | `goal_id`, `limit`, `offset`, `start_date`, `end_date` |
+| `set_savings_goal_budget_amount` | Set planned contribution, not a transfer | `goal_id`, `month`, `amount`, `apply_to_future`, `account_id` |
+| `withdraw_from_savings_goal` | Release existing savings, optionally included in budget actuals | `goal_id`, `account_id`, positive `amount`, `date` (YYYY-MM-DD), `include_in_budget` |
+| `archive_savings_goal` | Archive and withdraw allocations | `goal_id`, `confirm_withdraw_allocations` |
+| `unarchive_savings_goal` | Unarchive without restoring allocations | `goal_id` |
+| `link_transaction_to_savings_goal` | Link a transaction or split child and verify the association; expenses are goal spending, excluded from monthly expense actuals | `transaction_id`, `goal_id`, optional `account_id` |
+| `unlink_transaction_from_savings_goal` | Unlink a transaction or split child; verifies read-back | `transaction_id` |
+| `create_goal_account_allocation` | Allocate account balance to a goal, not a transfer | `goal_id`, `account_id`, `amount` or `use_entire_account_balance` |
+| `update_goal_account_allocation` | Set an existing legacy GoalV2 allocation; no budget withdrawal | `goal_id`, `account_id`, `amount` or `use_entire_account_balance` |
+| `delete_goal_account_allocation` | Remove goal account allocation, not a transfer | `goal_id`, `account_id` |
 | `get_cashflow` | Get cashflow analysis | `start_date`, `end_date` |
 | `get_net_worth` | Get net worth history | `start_date`, `end_date`, `account_type` |
 | `get_account_balance_history` | Get account balance history | `account_id` |
@@ -323,6 +381,31 @@ Set my grocery budget to $600 for this month using set_budget_amount
 ```
 Set my entertainment budget to $150 and apply it to all future months using set_budget_amount with apply_to_future=true
 ```
+
+### Read or change the Flexible allowance
+
+In Fixed + Flex mode the Flexible parent is separate from its categories.
+Use `get_flexible_budget(month="2030-12-01")` to read that month's plan.
+`remaining` reflects spending. `unallocated` is the parent minus the planned
+flexible expense categories (null for group-level or unknown allocations).
+`left_to_budget` is calculated from planned income minus planned expenses,
+active savings contributions and debt paydown. Neither figure is a bank balance.
+
+For example, if the current plan is 700 and the intended allowance is 680:
+`set_flexible_budget(month="2030-12-01", amount=680, expected_amount=700)`.
+Use a real first-of-month date (YYYY-MM-01) and an absolute amount, not a
+delta. Amounts must be between 0 (unset) and 1 billion with at most two
+decimal places. The optional expected amount checks a fresh read before
+writing; it is not an atomic lock. A matching target is a no-op.
+
+Only the specified month changes by default. MonarchMoneyCommunity 1.7.1+
+provides `update_flexible_budget`. Its `apply_to_future=true` option replaces
+**all subsequent plans** for this parent. The tool checks the next 120 months
+before and after a recurring update and refuses differing or missing plans
+during preflight. Later overrides cannot be ruled out. Prefer single months
+when preserving future exceptions. No category, savings goal or transaction
+is updated. Success requires a matching read-back; after an unconfirmed
+write, read again before retrying.
 
 ### Track Net Worth Over Time
 ```
@@ -430,7 +513,7 @@ If your session dies quickly (under a couple of hours), the most common cause is
 If `login_setup.py` reports "Programmatic login is blocked by Cloudflare CAPTCHA", choose option 1 (browser cookies) instead. Email/password POSTs to Monarch's login endpoint are sometimes gated by Cloudflare for unfamiliar IPs or rapid retries; cookie-based auth bypasses that endpoint entirely.
 
 ### `'Context' object has no attribute 'elicit'`
-The `monarch_login` and `monarch_login_with_token` tools require the MCP Python SDK 1.10.0 or newer (released June 2025). If your environment cached an older `mcp` install, refresh it:
+The `monarch_login` and `monarch_login_with_token` tools require the MCP Python SDK 1.13.1 or newer (1.x). If your environment cached an older `mcp` install, refresh it:
 
 ```bash
 uv cache clean mcp
@@ -478,7 +561,10 @@ monarch-mcp-server/
 
 ### Recommended: require approval for mutating tools
 
-Several tools mutate your Monarch ledger (`create_transaction`, `update_transaction`, `delete_transaction`, `bulk_categorize_transactions`, `upload_account_balance_history`, `set_transaction_tags`, `create_transaction_rule`, `update_transaction_rule`, `delete_transaction_rule`, `split_transaction`, `set_budget_amount`, `update_merchant`, `review_recurring_stream`).
+Require approval for all goal changes: contributions, withdrawals, archiving,
+unarchiving, transaction links and allocation changes.
+
+Several tools mutate your Monarch ledger (`create_transaction`, `update_transaction`, `delete_transaction`, `bulk_categorize_transactions`, `upload_account_balance_history`, `set_transaction_tags`, `create_transaction_rule`, `update_transaction_rule`, `delete_transaction_rule`, `split_transaction`, `set_budget_amount`, `set_flexible_budget`, `update_merchant`, `review_recurring_stream`).
 
 Because the LLM can be influenced by data it reads back (a malicious-looking memo or merchant name in a transaction), the safest setup is to configure your MCP client to require manual approval before any mutating tool runs. In Claude Desktop and Claude Code this is the default behavior for unknown tools; keep it that way for the tools listed above rather than allow-listing them.
 

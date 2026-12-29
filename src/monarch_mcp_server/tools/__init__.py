@@ -10,6 +10,9 @@ from monarch_mcp_server.tools import (  # noqa: F401
     rules,
     categories,
     budgets,
+    flexible_budget,
     financial,
     merchants,
+    goals,
+    goal_link,
 )
