@@ -72,6 +72,10 @@ from monarch_mcp_server.tools.budgets import (  # noqa: F401
     get_budgets,
     set_budget_amount,
 )
+from monarch_mcp_server.tools.flexible_budget import (  # noqa: F401
+    get_flexible_budget,
+    set_flexible_budget,
+)
 from monarch_mcp_server.tools.financial import (  # noqa: F401
     get_cashflow,
     get_net_worth,

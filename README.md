@@ -261,6 +261,8 @@ Once authenticated, use these tools directly in Claude Desktop or Claude Code:
 | `get_transactions` | Get transactions with filtering and reconciliation fields | `limit`, `offset`, `start_date`, `end_date`, `account_id`, `account_ids`, `category_ids`, `category_group_ids`, `tag_ids`, `search`, `wide_search`, `search_scan_limit`, `has_notes`, `is_split`, `is_recurring` |
 | `get_budgets` | Get budget information | `start_date`, `end_date` |
 | `set_budget_amount` | Set budget for a category | `amount`, `category_id`, `category_group_id`, `start_date`, `apply_to_future` |
+| `get_flexible_budget` | Read the top-level Flexible allowance and budget gaps | `month` |
+| `set_flexible_budget` | Set the top-level Flexible allowance | `month`, `amount`, `expected_amount`, `apply_to_future` |
 | `get_cashflow` | Get cashflow analysis | `start_date`, `end_date` |
 | `get_net_worth` | Get net worth history | `start_date`, `end_date`, `account_type` |
 | `get_account_balance_history` | Get account balance history | `account_id` |
@@ -323,6 +325,31 @@ Set my grocery budget to $600 for this month using set_budget_amount
 ```
 Set my entertainment budget to $150 and apply it to all future months using set_budget_amount with apply_to_future=true
 ```
+
+### Read or change the Flexible allowance
+
+In Fixed + Flex mode the Flexible parent is separate from its categories.
+Use `get_flexible_budget(month="2030-12-01")` to read that month's plan.
+`remaining` reflects spending. `unallocated` is the parent minus the planned
+flexible expense categories (null for group-level or unknown allocations).
+`left_to_budget` is calculated from planned income minus planned expenses,
+active savings contributions and debt paydown. Neither figure is a bank balance.
+
+For example, if the current plan is 700 and the intended allowance is 680:
+`set_flexible_budget(month="2030-12-01", amount=680, expected_amount=700)`.
+Use a real first-of-month date (YYYY-MM-01) and an absolute amount, not a
+delta. Amounts must be between 0 (unset) and 1 billion with at most two
+decimal places. The optional expected amount checks a fresh read before
+writing; it is not an atomic lock. A matching target is a no-op.
+
+Only the specified month changes by default. MonarchMoneyCommunity 1.7.1+
+provides `update_flexible_budget`. Its `apply_to_future=true` option replaces
+**all subsequent plans** for this parent. The tool checks the next 120 months
+before and after a recurring update and refuses differing or missing plans
+during preflight. Later overrides cannot be ruled out. Prefer single months
+when preserving future exceptions. No category, savings goal or transaction
+is updated. Success requires a matching read-back; after an unconfirmed
+write, read again before retrying.
 
 ### Track Net Worth Over Time
 ```
@@ -478,7 +505,7 @@ monarch-mcp-server/
 
 ### Recommended: require approval for mutating tools
 
-Several tools mutate your Monarch ledger (`create_transaction`, `update_transaction`, `delete_transaction`, `bulk_categorize_transactions`, `upload_account_balance_history`, `set_transaction_tags`, `create_transaction_rule`, `update_transaction_rule`, `delete_transaction_rule`, `split_transaction`, `set_budget_amount`, `update_merchant`, `review_recurring_stream`).
+Several tools mutate your Monarch ledger (`create_transaction`, `update_transaction`, `delete_transaction`, `bulk_categorize_transactions`, `upload_account_balance_history`, `set_transaction_tags`, `create_transaction_rule`, `update_transaction_rule`, `delete_transaction_rule`, `split_transaction`, `set_budget_amount`, `set_flexible_budget`, `update_merchant`, `review_recurring_stream`).
 
 Because the LLM can be influenced by data it reads back (a malicious-looking memo or merchant name in a transaction), the safest setup is to configure your MCP client to require manual approval before any mutating tool runs. In Claude Desktop and Claude Code this is the default behavior for unknown tools; keep it that way for the tools listed above rather than allow-listing them.
 
