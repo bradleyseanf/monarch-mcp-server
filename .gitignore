@@ -76,6 +76,16 @@ Thumbs.db
 *.json
 .env*
 !.env.example
+secrets/
+.rollback/
+.monarch-mcp-server/
+*.pem
+*.key
+*.p12
+*.cookie
+cookies*.txt
+compose*.yml
+compose*.yaml
 auth_tokens/
 sessions/
 .mm/

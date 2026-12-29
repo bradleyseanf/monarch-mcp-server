@@ -946,7 +946,12 @@ class TestUpdateTransaction:
         )
 
     async def test_passes_all_fields(self, mock_monarch_client):
-        await update_transaction(
+        mock_monarch_client.gql_call.side_effect = [
+            {'linkTransactionToGoal': {'goalEvent': {'id': 'event-1'}, 'errors': None}},
+            {'getTransaction': {'id': 'txn-1', 'savingsGoalEvent':
+                                {'id': 'event-1', 'goal': {'id': 'goal-1'}}}},
+        ]
+        result = json.loads(await update_transaction(
             "txn-1",
             category_id="cat-2",
             merchant_name="New Merchant",
@@ -956,12 +961,12 @@ class TestUpdateTransaction:
             hide_from_reports=True,
             needs_review=False,
             notes="All fields",
-        )
+        ))
+        assert result["goal_link"]["verified"] is True
         mock_monarch_client.update_transaction.assert_called_once_with(
             transaction_id="txn-1",
             category_id="cat-2",
             merchant_name="New Merchant",
-            goal_id="goal-1",
             amount=50.00,
             date="2026-04-01",
             hide_from_reports=True,

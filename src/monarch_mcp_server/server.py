@@ -87,5 +87,27 @@ from monarch_mcp_server.tools.merchants import (  # noqa: F401
     review_recurring_stream,
 )
 
+from monarch_mcp_server.tools.goals import (  # noqa: F401
+    get_savings_goals,
+    get_savings_goal,
+    get_goal_options,
+    get_goal_accounts_allocation_summary,
+    get_savings_goal_budget_amounts,
+    get_savings_goal_events,
+    set_savings_goal_budget_amount,
+    archive_savings_goal,
+    unarchive_savings_goal,
+    withdraw_from_savings_goal,
+)
+
+from monarch_mcp_server.tools.goal_link import (  # noqa: F401
+    link_transaction_to_savings_goal,
+    unlink_transaction_from_savings_goal,
+    create_goal_account_allocation,
+    update_goal_account_allocation,
+    delete_goal_account_allocation,
+)
+
+
 if __name__ == "__main__":
     main()

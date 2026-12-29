@@ -12,6 +12,14 @@ from monarch_mcp_server.tools.accounts import (
 
 
 class TestGetAccounts:
+    async def test_institution_owner_is_optional(self, mock_monarch_client):
+        accounts = mock_monarch_client.get_accounts.return_value["accounts"]
+        accounts[0]["ownedByUser"] = {"displayName": "Example owner"}
+        accounts[1]["ownedByUser"] = None
+        result = json.loads(await get_accounts())
+        assert result[0]["ownedByUser"] == "Example owner"
+        assert result[1]["ownedByUser"] is None
+
     async def test_returns_formatted_account_list(self):
         result = json.loads(await get_accounts())
         assert len(result) == 2

@@ -701,8 +701,6 @@ async def update_transaction(
             update_data["category_id"] = category_id
         if merchant_name is not None:
             update_data["merchant_name"] = merchant_name
-        if goal_id is not None:
-            update_data["goal_id"] = goal_id
         if amount is not None:
             update_data["amount"] = amount
         if date is not None:
@@ -714,6 +712,13 @@ async def update_transaction(
         if notes is not None:
             update_data["notes"] = notes
 
+        if goal_id is not None:
+            from monarch_mcp_server.tools.goal_link import _link_goal_transaction
+            # A blank goal_id retains the existing unlink convention.
+            requested_goal = goal_id or None
+            result = await client.update_transaction(**update_data) if len(update_data) > 1 else None
+            link_result = await _link_goal_transaction(client, transaction_id, requested_goal)
+            return json_success({"transaction_update": result, "goal_link": link_result})
         result = await client.update_transaction(**update_data)
         return json_success(result)
     except Exception as e:

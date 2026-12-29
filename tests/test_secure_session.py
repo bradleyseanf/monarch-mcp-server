@@ -158,8 +158,10 @@ class _StorageFakeKeyring:
 
 
 @pytest.fixture
-def storage_keyring(monkeypatch):
-    """Install a roundtrip-capable fake keyring and return a fresh session."""
+def storage_keyring(monkeypatch, tmp_path):
+    """Install a fake keyring and isolate file fallback from the host session."""
+    monkeypatch.setattr(ss_module, "_TOKEN_DIR", tmp_path)
+    monkeypatch.setattr(ss_module, "_TOKEN_FILE", tmp_path / "token")
     fake = _StorageFakeKeyring()
     module = types.ModuleType("keyring")
     module.set_password = fake.set_password
